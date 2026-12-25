@@ -1,0 +1,23 @@
+# Rust
+/target/
+**/dist/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+
+# Secrets and solver licenses
+.env
+.env.*
+!.env.example
+licenses/
+*.lic
+
+# Python
+__pycache__/
+.venv/
+
+.DS_Store
