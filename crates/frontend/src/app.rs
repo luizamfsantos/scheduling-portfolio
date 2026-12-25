@@ -5,7 +5,6 @@ use leptos::task::spawn_local;
 use scheduling_core::{Frame, Instance, decode};
 use scheduling_frontend::checks::{Draft, Limits, check, job_name};
 use scheduling_frontend::protocol::{LocalSolver, Reply};
-use scheduling_frontend::runs::Precomputed;
 use web_sys::AbortController;
 
 use crate::chart::{Chart, reduced_motion};
@@ -220,7 +219,7 @@ impl Run {
         }
     }
 
-    fn start(self, solver: Solver, instance: Instance, saved: Option<Precomputed>) {
+    fn start(self, solver: Solver, instance: Instance) {
         self.reset();
         let run = self.generation.get_value();
         let current = move || self.generation.get_value() == run;
@@ -234,11 +233,11 @@ impl Run {
             std::time::Duration::from_millis(SLOW_AFTER_MS.into()),
         );
         match solver {
-            Solver::Annealing | Solver::Grasp => {
-                let local = if solver == Solver::Grasp {
-                    LocalSolver::Grasp
-                } else {
-                    LocalSolver::Annealing
+            Solver::Annealing | Solver::Grasp | Solver::Pumpkin => {
+                let local = match solver {
+                    Solver::Grasp => LocalSolver::Grasp,
+                    Solver::Pumpkin => LocalSolver::Pumpkin,
+                    _ => LocalSolver::Annealing,
                 };
                 let reply = move |reply| {
                     if !current() {
@@ -277,12 +276,6 @@ impl Run {
                     }
                 });
             }
-            Solver::CpSat | Solver::Gurobi => {
-                if let Some(saved) = saved {
-                    self.status.set(Status::Done);
-                    self.push(saved.frames);
-                }
-            }
         }
     }
 }
@@ -294,21 +287,7 @@ pub fn App() -> impl IntoView {
     let run = Run::new();
     let solver = RwSignal::new(Solver::Annealing);
     let report = Memo::new(move |_| check(&editor.draft(), &limits));
-    let saved = RwSignal::new(None::<(Solver, Result<Precomputed, String>)>);
-    // The saved run of the selected solver, once loaded.
-    let loaded = Memo::new(move |_| {
-        saved.with(|s| match s {
-            Some((of, Ok(run))) if *of == solver.get() => Some(Saved(run.clone())),
-            _ => None,
-        })
-    });
-    let instance = Memo::new(move |_| {
-        if solver.get().precomputed_file().is_some() {
-            loaded.get().map(|s| s.0.instance)
-        } else {
-            report.get().instance
-        }
-    });
+    let instance = Memo::new(move |_| report.get().instance);
     let input = Memo::new(move |_| (solver.get(), report.get().instance));
 
     // Results belong to one input and solver.
@@ -316,18 +295,6 @@ pub fn App() -> impl IntoView {
         // Read, not just `track`: an unread memo never computes, so never changes.
         input.with(|_| ());
         run.reset();
-    });
-    Effect::new(move |_| {
-        let chosen = solver.get();
-        saved.set(None);
-        if let Some(file) = chosen.precomputed_file() {
-            spawn_local(async move {
-                let result = solve::precomputed(file).await;
-                if solver.get_untracked() == chosen {
-                    saved.set(Some((chosen, result)));
-                }
-            });
-        }
     });
     let ticker = set_interval_with_handle(
         move || run.tick(),
@@ -341,8 +308,7 @@ pub fn App() -> impl IntoView {
 
     let start = move || {
         if let Some(instance) = instance.get_untracked() {
-            let saved = loaded.get_untracked().map(|s| s.0);
-            run.start(solver.get_untracked(), instance, saved);
+            run.start(solver.get_untracked(), instance);
         }
     };
     let running = move || matches!(run.status.get(), Status::Running { .. });
@@ -369,6 +335,9 @@ pub fn App() -> impl IntoView {
                 "The goal is the least " <b>"total lateness"</b>
                 " (time past due, summed over jobs), then the shortest " <b>"makespan"</b>
                 " (when the last job ends). Pick a solver and watch it improve the schedule."
+            </p>
+            <p>
+                <a href="report.html">"How far do the solvers get? Read the measurements"</a>
             </p>
         </header>
         <main>
@@ -403,12 +372,8 @@ pub fn App() -> impl IntoView {
                 </Show>
             </section>
 
-            <Show
-                when=move || solver.get().precomputed_file().is_none()
-                fallback=move || view! { <SavedInput solver=solver saved=saved /> }
-            >
-                <Inputs editor=editor limits=limits />
-                <section aria-live="polite">
+            <Inputs editor=editor limits=limits />
+            <section aria-live="polite">
                     {move || {
                         let report = report.get();
                         view! {
@@ -438,7 +403,6 @@ pub fn App() -> impl IntoView {
                         }
                     }}
                 </section>
-            </Show>
 
             <section class="results" aria-labelledby="results-title">
                 <h2 id="results-title">"Schedule"</h2>
@@ -448,13 +412,7 @@ pub fn App() -> impl IntoView {
                         disabled=move || instance.get().is_none() || running()
                         on:click=move |_| start()
                     >
-                        {move || {
-                            if solver.get().precomputed_file().is_some() {
-                                "Show saved run"
-                            } else {
-                                "Solve"
-                            }
-                        }}
+                        "Solve"
                     </button>
                     <button
                         disabled=move || run.frames.with(Vec::is_empty)
@@ -479,11 +437,15 @@ pub fn App() -> impl IntoView {
                     {move || match run.status.get() {
                         Status::Running { slow: false } => Some(view! { <p>"Solving…"</p> }.into_any()),
                         Status::Running { slow: true } => {
+                            let why = if solver.get() == Solver::Highs {
+                                "A server that has been idle can take a while to start."
+                            } else {
+                                "Harder instances take longer."
+                            };
                             Some(
                                 view! {
                                     <p class="note">
-                                        "Still working. A server that has been idle can take a while to
-                                        start. You can keep waiting or cancel."
+                                        "Still working. " {why} " You can keep waiting or cancel."
                                     </p>
                                 }
                                     .into_any(),
@@ -531,59 +493,6 @@ pub fn App() -> impl IntoView {
                 }}
             </section>
         </main>
-    }
-}
-
-/// `Memo` needs equality; a saved run is identified by its contents.
-#[derive(Clone)]
-struct Saved(Precomputed);
-
-impl PartialEq for Saved {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.instance == other.0.instance && self.0.frames == other.0.frames
-    }
-}
-
-#[component]
-fn SavedInput(
-    solver: RwSignal<Solver>,
-    saved: RwSignal<Option<(Solver, Result<Precomputed, String>)>>,
-) -> impl IntoView {
-    view! {
-        <section class="precomputed">
-            <h2>"Precomputed"</h2>
-            <p>
-                "This is a saved run of " {move || solver.get().name()}
-                " on a fixed instance. It is not solved live, so custom inputs are not available."
-            </p>
-            {move || match saved.get() {
-                None => view! { <p>"Loading…"</p> }.into_any(),
-                Some((_, Err(message))) => view! { <p class="failure">{message}</p> }.into_any(),
-                Some((of, Ok(run))) => {
-                    view! {
-                        {run
-                            .mock
-                            .then(|| {
-                                view! {
-                                    <p class="note mock">
-                                        "Mock data: placeholder frames, not real " {of.name()}
-                                        " results."
-                                    </p>
-                                }
-                            })}
-                        <p>
-                            {format!(
-                                "{} workers, {} jobs, {} precedences.",
-                                run.instance.workers,
-                                run.instance.jobs.len(),
-                                run.instance.precedences.len(),
-                            )}
-                        </p>
-                    }
-                        .into_any()
-                }
-            }}
-        </section>
     }
 }
 

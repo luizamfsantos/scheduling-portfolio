@@ -1,11 +1,11 @@
-//! Starting and stopping runs: the Web Worker, the API and saved files.
+//! Starting and stopping runs: the Web Worker and the API.
 
 use gloo_net::http::Request;
 use gloo_timers::callback::Timeout;
 use scheduling_core::{Frame, Instance};
 use scheduling_frontend::mock;
 use scheduling_frontend::protocol::{self, LocalSolver, Reply};
-use scheduling_frontend::runs::{Precomputed, Solved, verify};
+use scheduling_frontend::runs::{Solved, verify};
 use wasm_bindgen::prelude::*;
 use web_sys::{AbortController, Event, MessageEvent, Worker};
 
@@ -24,42 +24,25 @@ pub enum Solver {
     Annealing,
     Grasp,
     Highs,
-    CpSat,
-    Gurobi,
+    Pumpkin,
 }
 
 impl Solver {
-    pub const ALL: [Self; 5] = [
-        Self::Annealing,
-        Self::Grasp,
-        Self::Highs,
-        Self::CpSat,
-        Self::Gurobi,
-    ];
+    pub const ALL: [Self; 4] = [Self::Annealing, Self::Grasp, Self::Pumpkin, Self::Highs];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Annealing => "Annealing",
             Self::Grasp => "GRASP",
             Self::Highs => "HiGHS",
-            Self::CpSat => "CP-SAT",
-            Self::Gurobi => "Gurobi",
+            Self::Pumpkin => "Pumpkin (CP)",
         }
     }
 
     pub fn tag(self) -> &'static str {
         match self {
-            Self::Annealing | Self::Grasp => "in your browser",
+            Self::Annealing | Self::Grasp | Self::Pumpkin => "in your browser",
             Self::Highs => "server",
-            Self::CpSat | Self::Gurobi => "precomputed",
-        }
-    }
-
-    pub fn precomputed_file(self) -> Option<&'static str> {
-        match self {
-            Self::CpSat => Some("precomputed/cp-sat.json"),
-            Self::Gurobi => Some("precomputed/gurobi.json"),
-            _ => None,
         }
     }
 }
@@ -160,15 +143,4 @@ pub async fn highs(instance: Instance, abort: AbortController) -> Result<Vec<Fra
     verify(&instance, &solved.frames)
         .map_err(|e| format!("The server sent an invalid run: {e}."))?;
     Ok(solved.frames)
-}
-
-pub async fn precomputed(file: &str) -> Result<Precomputed, String> {
-    let failed = || "The saved run could not be loaded.".to_string();
-    let response = Request::get(file).send().await.map_err(|_| failed())?;
-    if !response.ok() {
-        return Err(failed());
-    }
-    let run: Precomputed = response.json().await.map_err(|_| failed())?;
-    verify(&run.instance, &run.frames).map_err(|e| format!("The saved run is invalid: {e}."))?;
-    Ok(run)
 }

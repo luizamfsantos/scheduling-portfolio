@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/solvers", "crates/api", "crates/frontend"]
+members = ["crates/core", "crates/solvers", "crates/cp", "crates/api", "crates/frontend"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,3 +13,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 scheduling-core = { path = "crates/core" }
+scheduling-solvers = { path = "crates/solvers" }

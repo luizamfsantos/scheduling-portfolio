@@ -18,10 +18,10 @@ Assign jobs to workers and order the jobs on each worker.
 | Path              | Package               | Role                                           |
 |-------------------|-----------------------|------------------------------------------------|
 | `crates/core`     | `scheduling-core`     | Instance, solution, frame, validator, decoder  |
-| `crates/solvers`  | `scheduling-solvers`  | Annealing and GRASP (run in the browser)       |
-| `crates/api`      | `scheduling-api`      | Rust API on GCP Cloud Run; HiGHS and CP-SAT    |
+| `crates/solvers`  | `scheduling-solvers`  | Annealing and GRASP (run in the browser), HiGHS |
+| `crates/cp`       | `scheduling-cp`       | Pumpkin CP solver (runs in the browser)        |
+| `crates/api`      | `scheduling-api`      | Rust API on GCP Cloud Run; HiGHS               |
 | `crates/frontend` | `scheduling-frontend` | Leptos/WASM app on GitHub Pages                |
-| `precompute/`     |                       | Python scripts that precompute solver runs     |
 | `benchmarks/`     |                       | Benchmark definitions and results              |
 | `data/`           |                       | Instances (JSON)                               |
 | `infra/terraform` |                       | GCP infrastructure                             |
@@ -48,7 +48,10 @@ solution goes through the same decoder, so results are comparable.
 
 - `scheduling-core` and `scheduling-solvers` must build for
   `wasm32-unknown-unknown`: no threads, filesystem, system clock or native
-  dependencies. Callers supply `time_ms` and random seeds.
+  dependencies. Callers supply `time_ms` and random seeds. The `highs` feature
+  is native only.
+- `scheduling-cp` must also build for wasm32. Unlike those two, it reads the
+  clock for Pumpkin's time limit, through `wasm-bindgen` in the browser.
 - Never commit secrets, solver license files, `.env`, Terraform state or `*.tfvars`.
 
 ## Checks
@@ -57,5 +60,5 @@ solution goes through the same decoder, so results are comparable.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p scheduling-core -p scheduling-solvers --target wasm32-unknown-unknown
+cargo build -p scheduling-core -p scheduling-solvers -p scheduling-cp --target wasm32-unknown-unknown
 ```

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub enum LocalSolver {
     Annealing,
     Grasp,
+    Pumpkin,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

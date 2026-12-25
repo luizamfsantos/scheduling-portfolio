@@ -17,12 +17,13 @@ Pages source must be "GitHub Actions".
 | Limits and difficulty     | `assets/mock/limits.json`  | `data/limits.json`                  |
 | Annealing and GRASP       | `src/mock.rs`              | `scheduling-solvers`                |
 | HiGHS without an API URL  | `src/mock.rs`              | `scheduling-api`                    |
-| CP-SAT and Gurobi runs    | `assets/mock/precomputed/` | output of `precompute/`, `mock` off |
 
 ## Contracts assumed
 
 - API: `POST {SCHEDULING_API_URL}/solve/highs` with an `Instance` as JSON returns
   `{ "frames": [Frame] }`, with CORS allowing the Pages origin.
-- Saved run: `{ "mock": bool, "instance": Instance, "frames": [Frame] }`.
+
+Pumpkin is not mocked: it is `scheduling-cp`, run in the Web Worker with a 5
+second limit. Its frames arrive together when it stops.
 
 Every frame received is decoded again and rejected if its objective does not match.

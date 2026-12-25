@@ -1,0 +1,26 @@
+[package]
+name = "scheduling-cp"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Separate from scheduling-solvers because Pumpkin reads the clock itself, and
+# on wasm32 needs wasm-bindgen.
+[dependencies]
+# Not `pumpkin-solver`: its command-line dependencies do not build for wasm32.
+pumpkin-conflict-resolvers = "=0.5.0"
+pumpkin-constraints = "=0.5.0"
+pumpkin-core = "=0.5.0"
+scheduling-core.workspace = true
+scheduling-solvers.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen = "0.2.131"
+
+[[example]]
+name = "pumpkin_wasm"
+crate-type = ["cdylib"]

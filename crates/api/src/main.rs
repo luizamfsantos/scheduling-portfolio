@@ -1,3 +1,3 @@
-//! HTTP API (HiGHS, CP-SAT) for Cloud Run. Not implemented yet.
+//! HTTP API (HiGHS) for Cloud Run. Not implemented yet.
 
 fn main() {}
