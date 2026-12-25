@@ -1,3 +1,8 @@
-//! Leptos frontend. Not implemented yet.
+mod app;
+mod chart;
+mod solve;
 
-fn main() {}
+fn main() {
+    console_error_panic_hook::set_once();
+    leptos::mount::mount_to_body(app::App);
+}

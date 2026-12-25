@@ -1,0 +1,48 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk@0.22.3
+      - id: pages
+        uses: actions/configure-pages@v6
+      - run: trunk build --release --locked --public-url "${{ steps.pages.outputs.base_path }}/"
+        working-directory: crates/frontend
+        env:
+          # Repository variable; while unset, HiGHS shows mock data.
+          SCHEDULING_API_URL: ${{ vars.SCHEDULING_API_URL }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: crates/frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
