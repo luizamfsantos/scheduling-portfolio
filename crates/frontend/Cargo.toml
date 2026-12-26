@@ -11,6 +11,8 @@ gloo-timers = { version = "0.4", features = ["futures"] }
 js-sys = "0.3.108"
 leptos = { version = "0.8", features = ["csr"] }
 scheduling-core.workspace = true
+scheduling-cp = { path = "../cp" }
+scheduling-solvers.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen = "0.2.131"

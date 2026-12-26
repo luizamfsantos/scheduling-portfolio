@@ -3,7 +3,7 @@
 use scheduling_core::{Instance, Job, Precedence, find_cycle};
 use serde::Deserialize;
 
-/// Placeholder limits. To be replaced by `data/limits.json` once it exists.
+/// From `data/limits.json`, which the API enforces too.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Limits {
     pub max_workers: u32,
@@ -16,8 +16,8 @@ pub struct Limits {
 }
 
 impl Limits {
-    pub fn mock() -> Self {
-        serde_json::from_str(include_str!("../assets/mock/limits.json"))
+    pub fn bundled() -> Self {
+        serde_json::from_str(include_str!("../../../data/limits.json"))
             .expect("bundled limits are valid")
     }
 }
@@ -212,7 +212,7 @@ mod tests {
     fn accepts_a_valid_draft() {
         let report = check(
             &draft("2", &[("2", "5"), ("3", "9")], &[(0, 1)]),
-            &Limits::mock(),
+            &Limits::bundled(),
         );
         assert!(report.errors.is_empty() && report.warnings.is_empty());
         assert_eq!(report.instance.unwrap().precedences.len(), 1);
@@ -223,7 +223,7 @@ mod tests {
     fn reports_bad_numbers_and_cycles() {
         let report = check(
             &draft("0", &[("x", "5"), ("3", "9")], &[(0, 1), (1, 0)]),
-            &Limits::mock(),
+            &Limits::bundled(),
         );
         assert!(report.instance.is_none());
         assert_eq!(report.errors.len(), 3, "{:?}", report.errors);
@@ -234,7 +234,7 @@ mod tests {
     fn warns_about_unavoidable_lateness() {
         let report = check(
             &draft("2", &[("4", "4"), ("4", "6")], &[(0, 1)]),
-            &Limits::mock(),
+            &Limits::bundled(),
         );
         assert_eq!(report.warnings.len(), 1);
         assert!(report.warnings[0].starts_with("J2"));

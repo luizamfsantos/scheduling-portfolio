@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Solver measurements · Scheduling portfolio</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      body { max-width: 48rem; }
+      section { margin-bottom: 1rem; }
+      .scroll { overflow-x: auto; }
+      th, td { text-align: left; vertical-align: top; }
+    </style>
+  </head>
+  <body>
+    <!-- A shorter version of benchmarks/report.md: update both together. -->
+    <p><a class="back" href="./">← Back to the animation</a></p>
+    <h1>How far do the solvers get?</h1>
+    <p>
+      Measured on 25 December 2026: 720 runs on 48 random instances, varying the number of jobs
+      and workers, how many precedences there are and how tight the due times are.
+    </p>
+    <p class="note mock">
+      These numbers are for the real solvers. In the demo, annealing and GRASP are still simple
+      stand-ins, and HiGHS shows mock data when no server is configured.
+    </p>
+
+    <section>
+      <h2>Difficulty</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Tier</th><th>What fell in it (3 workers unless said)</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge easy">Easy</span></td><td>8 and 15 jobs; 30 jobs with many precedences</td></tr>
+            <tr><td><span class="badge medium">Medium</span></td><td>30 jobs with moderate due times, or with 6 workers</td></tr>
+            <tr><td><span class="badge hard">Hard</span></td><td>Other 30-job instances; 60 and 120 jobs</td></tr>
+            <tr><td><span class="badge hard">Blocked</span></td><td>240 jobs: HiGHS found no schedule</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        Easy: both exact solvers proved the best possible schedule and every heuristic run reached
+        it. Medium: the best possible is known and each heuristic usually reached it. Hard: every
+        solver found a schedule, but no more than that holds.
+      </p>
+    </section>
+
+    <section>
+      <h2>Solvers</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>Solver</th><th>Time limit</th><th>Reached the known optimum</th><th>Peak memory</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Annealing (browser)</td><td>1 s</td><td>84 of 84 runs</td><td>1.3 MB</td></tr>
+            <tr><td>GRASP (browser)</td><td>1 s</td><td>82 of 84 runs</td><td>1.3 MB</td></tr>
+            <tr><td>Pumpkin CP (browser)</td><td>5 s</td><td>22 of 28 runs</td><td>72 MB</td></tr>
+            <tr><td>HiGHS (1 vCPU)</td><td>5 s</td><td>27 of 28 runs</td><td>824 MB</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        The optimum is known for 28 of the 48 instances, the easier ones. Browser memory is the
+        WASM memory only; HiGHS memory is the whole process.
+      </p>
+      <ul>
+        <li>The heuristics show a first schedule within a millisecond.</li>
+        <li>On 120 jobs, annealing beat GRASP in all 18 paired runs.</li>
+        <li>Pumpkin suits small instances. From 60 jobs it falls far behind the heuristics.</li>
+        <li>HiGHS proved the most instances optimal (27), but sometimes ran almost 9 s.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>What was not measured</h2>
+      <ul>
+        <li>Real server hardware: "1 vCPU" was a capped container on a laptop.</li>
+        <li>Phones, Firefox or Safari: only desktop Chrome.</li>
+        <li>Job durations above 10, more than 6 workers, or limits longer than 5 s.</li>
+        <li>Timing noise: each instance and seed ran once.</li>
+      </ul>
+      <p>
+        <a href="https://github.com/luizamfsantos/scheduling-portfolio/tree/main/benchmarks">
+          Full report, code and data on GitHub</a>
+      </p>
+    </section>
+
+    <script>
+      // Going back in history, when we came from the app, lets the browser
+      // restore it as it was left instead of loading it afresh.
+      const app = new URL("./", location.href).href;
+      document.querySelector(".back").addEventListener("click", (event) => {
+        if (document.referrer === app && history.length > 1) {
+          event.preventDefault();
+          history.back();
+        }
+      });
+    </script>
+  </body>
+</html>

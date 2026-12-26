@@ -31,6 +31,7 @@ body {
   color: var(--text);
   font: 16px/1.5 system-ui, sans-serif;
 }
+a { color: var(--accent); }
 h1 { font-size: 1.5rem; line-height: 1.2; }
 h2 { font-size: 1.15rem; margin-top: 0; }
 h3 { font-size: 1rem; margin-bottom: 0.4rem; }
@@ -100,7 +101,6 @@ ul:empty { display: none; }
 .warnings { color: var(--warn); }
 .note { color: var(--muted); font-size: 0.9rem; }
 .note.mock { color: var(--warn); border: 1px dashed; border-radius: 8px; padding: 0.4rem 0.6rem; }
-.precomputed { border-style: dashed; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.5rem; }
 .metrics div { border: 1px solid var(--line); border-radius: 8px; padding: 0.3rem 0.6rem; }
 .metrics dt { color: var(--muted); font-size: 0.8rem; text-transform: capitalize; }

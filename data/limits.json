@@ -1,0 +1,116 @@
+{
+  "max_workers": 6,
+  "max_jobs": 120,
+  "max_precedences": 137,
+  "max_duration": 10,
+  "max_due": 368,
+  "easy_max_jobs": 15,
+  "medium_max_jobs": 15,
+  "tiers": {
+    "easy": [
+      {
+        "jobs": 8,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.2
+      },
+      {
+        "jobs": 8,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.8
+      },
+      {
+        "jobs": 15,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.2
+      },
+      {
+        "jobs": 15,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.8
+      },
+      {
+        "jobs": 30,
+        "workers": 3,
+        "density": 3.0,
+        "tightness": 0.8
+      }
+    ],
+    "medium": [
+      {
+        "jobs": 30,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.5
+      },
+      {
+        "jobs": 30,
+        "workers": 6,
+        "density": 1.0,
+        "tightness": 0.8
+      }
+    ],
+    "hard": [
+      {
+        "jobs": 30,
+        "workers": 2,
+        "density": 1.0,
+        "tightness": 0.8
+      },
+      {
+        "jobs": 30,
+        "workers": 3,
+        "density": 0.0,
+        "tightness": 0.8
+      },
+      {
+        "jobs": 30,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.2
+      },
+      {
+        "jobs": 30,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.8
+      },
+      {
+        "jobs": 60,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.2
+      },
+      {
+        "jobs": 60,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.8
+      },
+      {
+        "jobs": 120,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.2
+      },
+      {
+        "jobs": 120,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.8
+      }
+    ],
+    "blocked": [
+      {
+        "jobs": 240,
+        "workers": 3,
+        "density": 1.0,
+        "tightness": 0.8
+      }
+    ]
+  },
+  "source": "benchmarks/report.md"
+}
