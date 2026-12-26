@@ -41,7 +41,7 @@ proven optimum was contradicted by another run.
 - **Annealing beats GRASP on large instances.** At 120 jobs it had the lower
   objective in 18 of 18 paired runs on 1 vCPU. At 30 jobs they tied in 62 of 63.
 - **Pumpkin suits small instances.** It proved 19 of 48 within 5 s and reached the
-  known optimum in 22 of 28. From 60 jobs its median lateness was hundreds to
+  known optimum in 22 of 28. From 60 jobs its median tardiness was hundreds to
   thousands above the best schedule found. It used up to 72 MB in the browser.
 - **HiGHS proves the most** (27 of 48) but needs memory and overruns its limit.
   Peak memory was 380 MB at 120 jobs and 824 MB at 240, where it found nothing.
@@ -57,13 +57,15 @@ with that schedule. Its `first_ms` is the time of that construction.
 
 ## Reading the limits
 
-- `max_duration` is 10 and `max_due` 368 because nothing larger was tested. Exact
+- `max_duration` is 10 and `max_due` 276 because nothing larger was tested. Exact
   models grow with total work, so longer jobs are likely much harder.
 - `max_jobs` is 90. Every solver answered at 120 jobs on the benchmark machine,
   but HiGHS mostly did not on Cloud Run (below). The limit applies to all
   solvers, although the others handle more.
-- `easy_max_jobs` and `medium_max_jobs` are both 15, so by size alone nothing is
-  medium: at 30 jobs some shapes are already hard.
+- The `browser_max_*` limits bound the demo's editor: 240 jobs, the largest size
+  every in-browser solver answered. The other `max_*` limits are the server's.
+- The demo labels an instance with the tier of the nearest measured shape, among
+  those of the smallest measured size that is at least as large.
 
 ## On Cloud Run, measured 2026-12-26
 

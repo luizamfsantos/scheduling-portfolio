@@ -4,6 +4,9 @@
   "max_precedences": 98,
   "max_duration": 10,
   "max_due": 276,
+  "browser_max_jobs": 240,
+  "browser_max_precedences": 480,
+  "browser_max_due": 2400,
   "easy_max_jobs": 15,
   "medium_max_jobs": 15,
   "tiers": {

@@ -1,15 +1,15 @@
 //! Web Worker that runs the in-browser solvers off the main thread.
 //!
-//! Pumpkin's frames arrive together when it stops.
+//! A solver's frames arrive together when it stops.
 
 use scheduling_cp::pumpkin;
-use scheduling_frontend::mock;
 use scheduling_frontend::protocol::{LocalSolver, Reply, Request};
-use scheduling_solvers::Params;
+use scheduling_solvers::{Params, annealing, grasp};
 use wasm_bindgen::prelude::*;
 use web_sys::{DedicatedWorkerGlobalScope, MessageEvent};
 
-/// The limit the measurements in `benchmarks/report.md` used.
+/// The limits the measurements in `benchmarks/report.md` used.
+const HEURISTIC_LIMIT_MS: u64 = 1_000;
 const PUMPKIN_LIMIT_MS: u64 = 5_000;
 
 fn post(scope: &DedicatedWorkerGlobalScope, reply: &Reply) {
@@ -21,25 +21,27 @@ fn post(scope: &DedicatedWorkerGlobalScope, reply: &Reply) {
 fn solve(scope: &DedicatedWorkerGlobalScope, request: Request) -> Result<(), String> {
     let started = js_sys::Date::now();
     let clock = move || (js_sys::Date::now() - started) as u64;
-    let mut emit = |frame| post(scope, &Reply::Frame(frame));
-    let solver = match request.solver {
-        LocalSolver::Annealing => mock::annealing,
-        LocalSolver::Grasp => mock::grasp,
-        LocalSolver::Pumpkin => {
-            let params = Params {
-                seed: request.seed,
-                time_limit_ms: Some(PUMPKIN_LIMIT_MS),
-                ..Params::default()
-            };
-            let frames = pumpkin(&request.instance, &params, &clock).map_err(|e| e.to_string())?;
-            if frames.is_empty() {
-                return Err("Pumpkin found no schedule within its time limit.".into());
-            }
-            frames.into_iter().for_each(emit);
-            return Ok(());
-        }
+    let params = |time_limit_ms, max_evaluations| Params {
+        seed: request.seed,
+        time_limit_ms: Some(time_limit_ms),
+        max_evaluations,
     };
-    solver(&request.instance, request.seed, &clock, &mut emit).map_err(|e| e.to_string())
+    // Time alone stops the heuristics, as in the measurements.
+    let heuristic = params(HEURISTIC_LIMIT_MS, u64::MAX);
+    let exact = params(PUMPKIN_LIMIT_MS, Params::default().max_evaluations);
+    let frames = match request.solver {
+        LocalSolver::Annealing => annealing(&request.instance, &heuristic, &clock),
+        LocalSolver::Grasp => grasp(&request.instance, &heuristic, &clock),
+        LocalSolver::Pumpkin => pumpkin(&request.instance, &exact, &clock),
+    }
+    .map_err(|e| e.to_string())?;
+    if frames.is_empty() {
+        return Err("The solver found no schedule within its time limit.".into());
+    }
+    for frame in frames {
+        post(scope, &Reply::Frame(frame));
+    }
+    Ok(())
 }
 
 fn main() {
