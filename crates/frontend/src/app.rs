@@ -282,7 +282,7 @@ impl Run {
 
 #[component]
 pub fn App() -> impl IntoView {
-    let limits = Limits::mock();
+    let limits = Limits::bundled();
     let editor = Editor::sample();
     let run = Run::new();
     let solver = RwSignal::new(Solver::Annealing);

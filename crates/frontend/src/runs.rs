@@ -1,13 +1,6 @@
 //! Runs received from elsewhere: the API.
 
 use scheduling_core::{Frame, Instance, decode};
-use serde::{Deserialize, Serialize};
-
-/// Response of the solve endpoint.
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Solved {
-    pub frames: Vec<Frame>,
-}
 
 /// Checks that every frame decodes to the objective it claims.
 pub fn verify(instance: &Instance, frames: &[Frame]) -> Result<(), String> {

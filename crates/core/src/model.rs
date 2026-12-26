@@ -59,6 +59,28 @@ pub struct Frame {
     pub counters: BTreeMap<String, u64>,
 }
 
+/// What a solve established about the instance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SolveStatus {
+    /// The last frame is proven optimal.
+    Optimal,
+    /// The last frame is a schedule that may not be optimal.
+    Feasible,
+    /// No schedule exists: the precedences form a cycle.
+    Infeasible,
+    /// The solve stopped without a schedule or a proof.
+    Unknown,
+}
+
+/// Response of the API's solve endpoint. `frames` is empty exactly when the
+/// status is infeasible or unknown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Solved {
+    pub status: SolveStatus,
+    pub frames: Vec<Frame>,
+}
+
 impl Frame {
     /// Builds a frame, computing `objective` and `makespan` from the solution.
     pub fn new(
