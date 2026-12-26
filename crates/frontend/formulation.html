@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Formulations and algorithms</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      body { max-width: 48rem; }
+      section { margin-bottom: 1rem; }
+      .scroll, pre { overflow-x: auto; }
+      .model th, .model td { text-align: left; vertical-align: middle; padding: 0.4rem 0.5rem; }
+      .model th { font-weight: 600; font-size: 0.9rem; }
+      math[display="block"] { text-align: left; margin: 0; }
+      .model math { white-space: nowrap; }
+      pre { padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; font-size: 0.85rem; }
+    </style>
+  </head>
+  <body>
+    <!-- Describes crates/solvers and crates/cp: update together with them. -->
+    <p><a class="back" href="./">← Demo</a></p>
+    <h1>Formulations and algorithms</h1>
+    <p>
+      Assign jobs to identical workers and order them, respecting precedences. The objective is
+      lexicographic: total lateness, then makespan. The exact models combine the two as
+      <math><mrow><mrow><mo>(</mo><mi>H</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><mo>·</mo><mtext>lateness</mtext><mo>+</mo><mtext>makespan</mtext></mrow></math>.
+    </p>
+
+    <section>
+      <h2>Notation</h2>
+      <div class="scroll"><table class="model">
+        <tr><th>Jobs, workers</th><td><math display="block"><mrow><mi>J</mi><mo>=</mo><mrow><mo>{</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mi>n</mi><mo>}</mo></mrow><mo>,</mo><mi>m</mi><mtext>&#xA0;identical workers</mtext></mrow></math></td><td></td></tr>
+        <tr><th>Duration, due time</th><td><math display="block"><mrow><msub><mi>p</mi><mi>j</mi></msub><mo>,</mo><msub><mi>d</mi><mi>j</mi></msub></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+        <tr><th>Precedences</th><td><math display="block"><mrow><mi>A</mi><mo>⊆</mo><mi>J</mi><mo>×</mo><mi>J</mi></mrow></math></td><td></td></tr>
+        <tr><th>Horizon</th><td><math display="block"><mrow><mi>H</mi><mo>=</mo><munder><mo>∑</mo><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></munder><msub><mi>p</mi><mi>j</mi></msub></mrow></math></td><td></td></tr>
+      </table></div>
+    </section>
+
+    <section>
+      <h2>MIP (HiGHS)</h2>
+      <p>
+        Time-indexed: <math><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></math> is 1 if job <math><mi>j</mi></math> has started by time <math><mi>t</mi></math>. Its start window is
+        <math><mo>[</mo><msub><mi>e</mi><mi>j</mi></msub><mo>,</mo><msub><mi>ℓ</mi><mi>j</mi></msub><mo>]</mo></math>, where <math><msub><mi>e</mi><mi>j</mi></msub></math> is the longest chain of predecessors,
+        <math><msub><mi>q</mi><mi>j</mi></msub></math> the longest chain of successors and <math><mrow><msub><mi>ℓ</mi><mi>j</mi></msub><mo>=</mo><mi>H</mi><mo>−</mo><msub><mi>p</mi><mi>j</mi></msub><mo>−</mo><msub><mi>q</mi><mi>j</mi></msub></mrow></math>.
+      </p>
+      <div class="scroll"><table class="model">
+        <tr><th>Minimise</th><td><math display="block"><mrow><mrow><mo>(</mo><mi>H</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><munder><mo>∑</mo><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></munder><munderover><mo>∑</mo><mrow><mi>t</mi><mo>=</mo><msub><mi>e</mi><mi>j</mi></msub></mrow><msub><mi>ℓ</mi><mi>j</mi></msub></munderover><mrow><mi>max</mi><mo>&#x2061;</mo><mrow><mo>(</mo><mn>0</mn><mo>,</mo><mi>t</mi><mo>+</mo><msub><mi>p</mi><mi>j</mi></msub><mo>−</mo><msub><mi>d</mi><mi>j</mi></msub><mo>)</mo></mrow></mrow><mrow><mo>(</mo><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></mrow></msub><mo>)</mo></mrow><mo>+</mo><mi>C</mi></mrow></math></td><td></td></tr>
+        <tr><th>Started stays started</th><td><math display="block"><mrow><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>≥</mo><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></mrow></msub></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+        <tr><th>Precedence</th><td><math display="block"><mrow><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>≤</mo><msub><mi>y</mi><mrow><mi>i</mi><mo>,</mo><mrow><mi>t</mi><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub></mrow></mrow></msub></mrow></math></td><td><math><mrow><mrow><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo></mrow><mo>∈</mo><mi>A</mi></mrow></math></td></tr>
+        <tr><th>Workers</th><td><math display="block"><mrow><munder><mo>∑</mo><mrow><mi>j</mi><mo>:</mo><msub><mi>p</mi><mi>j</mi></msub><mo>&gt;</mo><mn>0</mn></mrow></munder><mrow><mo>(</mo><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mrow><mi>t</mi><mo>−</mo><msub><mi>p</mi><mi>j</mi></msub></mrow></mrow></msub><mo>)</mo></mrow><mo>≤</mo><mi>m</mi></mrow></math></td><td><math><mrow><mn>0</mn><mo>≤</mo><mi>t</mi><mo>&lt;</mo><mi>H</mi></mrow></math></td></tr>
+        <tr><th>Makespan</th><td><math display="block"><mrow><mi>C</mi><mo>≥</mo><msub><mi>ℓ</mi><mi>j</mi></msub><mo>+</mo><msub><mi>p</mi><mi>j</mi></msub><mo>−</mo><munderover><mo>∑</mo><mrow><mi>t</mi><mo>=</mo><msub><mi>e</mi><mi>j</mi></msub></mrow><mrow><msub><mi>ℓ</mi><mi>j</mi></msub><mo>−</mo><mn>1</mn></mrow></munderover><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow></math></td><td><math><mrow><mi>j</mi><mtext>&#xA0;without successors</mtext></mrow></math></td></tr>
+        <tr><th>Outside the window</th><td><math display="block"><mrow><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>0</mn><mtext>&#xA0;if&#xA0;</mtext><mi>t</mi><mo>&lt;</mo><msub><mi>e</mi><mi>j</mi></msub><mo>,</mo><mspace width='1em'/><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>1</mn><mtext>&#xA0;if&#xA0;</mtext><mi>t</mi><mo>≥</mo><msub><mi>ℓ</mi><mi>j</mi></msub></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+        <tr><th>Domains</th><td><math display="block"><mrow><msub><mi>y</mi><mrow><mi>j</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>∈</mo><mrow><mo>{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>}</mo></mrow><mo>,</mo><mspace width='1em'/><msub><mi>C</mi><mtext>LB</mtext></msub><mo>≤</mo><mi>C</mi><mo>≤</mo><mi>H</mi></mrow></math></td><td></td></tr>
+      </table></div>
+      <p class="note">
+        <math><msub><mi>C</mi><mtext>LB</mtext></msub></math> is the larger of the longest precedence chain and the total work divided
+        by the workers. The model only limits how many jobs run at once; workers are assigned
+        afterwards, in order of start times.
+      </p>
+    </section>
+
+    <section>
+      <h2>Constraint programming (Pumpkin)</h2>
+      <p>
+        One integer start <math><msub><mi>S</mi><mi>j</mi></msub></math> per job, lateness <math><msub><mi>L</mi><mi>j</mi></msub></math>, makespan <math><mi>C</mi></math> and objective <math><mi>Z</mi></math>.
+        The workers are a single cumulative constraint.
+      </p>
+      <div class="scroll"><table class="model">
+        <tr><th>Minimise</th><td><math display="block"><mi>Z</mi></math></td><td></td></tr>
+        <tr><th>Workers</th><td><math display="block"><mrow><mi>cumulative</mi><mo>&#x2061;</mo><mrow><mo>(</mo><msub><mi>S</mi><mi>j</mi></msub><mo>,</mo><msub><mi>p</mi><mi>j</mi></msub><mo>,</mo><mn>1</mn><mo>;</mo><mrow><mi>min</mi><mo>&#x2061;</mo><mrow><mo>(</mo><mi>m</mi><mo>,</mo><mi>n</mi><mo>)</mo></mrow></mrow><mo>)</mo></mrow></mrow></math></td><td><math><mrow><mi>j</mi><mo>:</mo><msub><mi>p</mi><mi>j</mi></msub><mo>&gt;</mo><mn>0</mn></mrow></math></td></tr>
+        <tr><th>Precedence</th><td><math display="block"><mrow><msub><mi>S</mi><mi>i</mi></msub><mo>+</mo><msub><mi>p</mi><mi>i</mi></msub><mo>≤</mo><msub><mi>S</mi><mi>j</mi></msub></mrow></math></td><td><math><mrow><mrow><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo></mrow><mo>∈</mo><mi>A</mi></mrow></math></td></tr>
+        <tr><th>Lateness</th><td><math display="block"><mrow><msub><mi>L</mi><mi>j</mi></msub><mo>≥</mo><msub><mi>S</mi><mi>j</mi></msub><mo>+</mo><msub><mi>p</mi><mi>j</mi></msub><mo>−</mo><mrow><mi>min</mi><mo>&#x2061;</mo><mrow><mo>(</mo><msub><mi>d</mi><mi>j</mi></msub><mo>,</mo><mi>H</mi><mo>)</mo></mrow></mrow></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+        <tr><th>Makespan</th><td><math display="block"><mrow><mi>C</mi><mo>≥</mo><msub><mi>S</mi><mi>j</mi></msub><mo>+</mo><msub><mi>p</mi><mi>j</mi></msub></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+        <tr><th>Objective</th><td><math display="block"><mrow><mi>Z</mi><mo>≥</mo><mrow><mo>(</mo><mi>H</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><munder><mo>∑</mo><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></munder><msub><mi>L</mi><mi>j</mi></msub><mo>+</mo><mi>C</mi></mrow></math></td><td></td></tr>
+        <tr><th>Start</th><td><math display="block"><mrow><msub><mi>S</mi><mi>j</mi></msub><mo>∈</mo><mo>[</mo><mn>0</mn><mo>,</mo><mi>H</mi><mo>−</mo><msub><mi>p</mi><mi>j</mi></msub><mo>]</mo></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+        <tr><th>Other domains</th><td><math display="block"><mrow><msub><mi>L</mi><mi>j</mi></msub><mo>∈</mo><mo>[</mo><mn>0</mn><mo>,</mo><mi>H</mi><mo>]</mo><mo>,</mo><mspace width='1em'/><msub><mi>C</mi><mtext>LB</mtext></msub><mo>≤</mo><mi>C</mi><mo>≤</mo><mi>H</mi></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+      </table></div>
+      <p class="note">
+        Search: a first schedule is built by always starting the earliest job first, then Pumpkin's
+        default search, guided by it, improves the objective until it proves optimality or runs out
+        of time.
+      </p>
+    </section>
+
+    <section>
+      <h2>Schedule evaluation</h2>
+      <p>
+        Both heuristics search over precedence-feasible job orders. Every order is evaluated by list
+        scheduling:
+      </p>
+<pre><code>Evaluate(order):
+  free[w] ← 0 for every worker w
+  for job j in order:
+    ready ← latest end of j's predecessors (0 if none)
+    start ← max(ready, min free[w])
+    w     ← worker freed last among those free by start
+    end[j] ← start + p[j];  free[w] ← end[j]
+  return (Σ max(0, end[j] − d[j]), max end[j])     // compared lexicographically</code></pre>
+      <p class="note">
+        A <em>move</em> takes one job to another position between its last predecessor and its first
+        successor, so the order stays feasible. <em>LB</em> is a lower bound on the objective:
+        reaching it proves optimality.
+      </p>
+    </section>
+
+    <section>
+      <h2>GRASP</h2>
+<pre><code>GRASP:
+  best ← none
+  repeat
+    α ← random choice from {0, 0.1, 0.25, 0.5, 1}
+    order ← Construct(α)
+    LocalSearch(order)                  // updates best on every improvement
+  until best reaches LB, or the time or evaluation budget is spent
+  return best
+
+Construct(α):
+  order ← empty
+  while some job is unplaced:
+    ready ← unplaced jobs whose predecessors are all placed
+    slack[j] ← d[j] − (r[j] + p[j])     // r[j]: earliest start, ignoring workers
+    lo, hi ← min and max slack over ready
+    candidates ← { j in ready : slack[j] ≤ lo + α · (hi − lo) }
+    append a random candidate to order
+  return order
+
+LocalSearch(order):                     // first improvement
+  repeat
+    for job j, in random order:
+      for each other position k that j can move to:
+        order' ← order with j moved to k
+        if Evaluate(order') &lt; Evaluate(order):
+          order ← order'; go to the next job
+  until a full pass improves nothing</code></pre>
+    </section>
+
+    <section>
+      <h2>Simulated annealing</h2>
+<pre><code>Energy(order) = total lateness + 0.01 · makespan
+
+Annealing:
+  order ← random precedence-feasible order;  best ← order
+  T0 ← max(1, 2 · mean duration);  Tend ← 0.05
+  while there are 2+ jobs, best has not reached LB and budget is left:
+    progress ← fraction of the budget used (evaluations or time, the larger)
+    T ← T0 · (Tend / T0) ^ progress
+    pick a random job; let K be the other positions it can move to
+    if K is empty: continue
+    order' ← order with the job moved to a random k in K
+    Δ ← Energy(order') − Energy(order)
+    if Δ ≤ 0 or random() &lt; exp(−Δ / T):
+      order ← order'
+      if Evaluate(order) &lt; Evaluate(best):  best ← order
+  return best</code></pre>
+    </section>
+
+    <p>
+      <a href="https://github.com/luizamfsantos/scheduling-portfolio/tree/main/crates">
+        Source code on GitHub</a> · <a href="report.html">Benchmarks</a>
+    </p>
+
+    <script>
+      // Going back in history, when we came from the app, lets the browser
+      // restore it as it was left instead of loading it afresh.
+      const app = new URL("./", location.href).href;
+      document.querySelector(".back").addEventListener("click", (event) => {
+        if (document.referrer === app && history.length > 1) {
+          event.preventDefault();
+          history.back();
+        }
+      });
+    </script>
+  </body>
+</html>

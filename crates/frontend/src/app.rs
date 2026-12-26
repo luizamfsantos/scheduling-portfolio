@@ -338,6 +338,7 @@ pub fn App() -> impl IntoView {
             </p>
             <p>
                 <a href="report.html">"How far do the solvers get? Read the measurements"</a>
+                " · " <a href="formulation.html">"Formulations and algorithms"</a>
             </p>
         </header>
         <main>
