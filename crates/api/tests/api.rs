@@ -114,13 +114,13 @@ async fn enforces_size_limits() {
             before: 0,
             after: 1
         };
-        138
+        99
     ];
     let too_big = [
         instance(7, 1, 1, 1),
-        instance(1, 121, 1, 1),
+        instance(1, 91, 1, 1),
         instance(1, 1, 11, 1),
-        instance(1, 1, 1, 369),
+        instance(1, 1, 1, 277),
         instance(1, 0, 1, 1),
         many_edges,
     ];
@@ -158,7 +158,7 @@ async fn the_time_limit_stops_a_large_solve() {
         time_limit: Duration::from_millis(1),
         ..Config::default()
     };
-    let answer = solved(&router(&config), &text(&instance(6, 120, 10, 1))).await;
+    let answer = solved(&router(&config), &text(&instance(6, 90, 10, 1))).await;
     assert!(matches!(
         answer.status,
         SolveStatus::Unknown | SolveStatus::Feasible | SolveStatus::Optimal

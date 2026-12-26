@@ -1,9 +1,9 @@
 {
   "max_workers": 6,
-  "max_jobs": 120,
-  "max_precedences": 137,
+  "max_jobs": 90,
+  "max_precedences": 98,
   "max_duration": 10,
-  "max_due": 368,
+  "max_due": 276,
   "easy_max_jobs": 15,
   "medium_max_jobs": 15,
   "tiers": {

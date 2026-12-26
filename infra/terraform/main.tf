@@ -98,7 +98,7 @@ resource "google_cloud_run_v2_service" "api" {
       }
       env {
         name  = "SOLVE_TIME_LIMIT_MS"
-        value = "5000"
+        value = "10000"
       }
       env {
         name  = "MAX_CONCURRENT_SOLVES"

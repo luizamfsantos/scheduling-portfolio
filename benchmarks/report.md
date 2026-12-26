@@ -59,15 +59,36 @@ with that schedule. Its `first_ms` is the time of that construction.
 
 - `max_duration` is 10 and `max_due` 368 because nothing larger was tested. Exact
   models grow with total work, so longer jobs are likely much harder.
-- `max_jobs` is 120, the largest size where every solver answered. Nothing
-  between 120 and 240 was tested.
+- `max_jobs` is 90. Every solver answered at 120 jobs on the benchmark machine,
+  but HiGHS mostly did not on Cloud Run (below). The limit applies to all
+  solvers, although the others handle more.
 - `easy_max_jobs` and `medium_max_jobs` are both 15, so by size alone nothing is
   medium: at 30 jobs some shapes are already hard.
 
+## On Cloud Run, measured 2026-12-26
+
+The deployed API (1 vCPU, 1 GiB, us-central1) on instances from `generate.py`:
+3 workers, density 1, tightness 0.2 and 0.8, seeds 0 to 2, one run each. "First"
+is the time to the first schedule.
+
+| Jobs | HiGHS limit | Got a schedule | First |
+|---|---|---|---|
+| 30 | 5 s | 6/6 | not recorded |
+| 60 | 5 s | 6/6 | not recorded |
+| 75 | 10 s | 6/6 | 4.6 to 6.8 s |
+| 90 | 10 s | 6/6 | 6.9 to 9.2 s |
+| 105 | 10 s | 6/6, some after overrunning | 9.0 to 12.6 s |
+| 120 | 5 s | 0/6 | – |
+| 120 | 10 s | 0/6 | – |
+
+With the second-generation execution environment and 10 s, 6/6 answered at 90
+jobs (7.5 to 8.5 s), 4/6 at 105 and 1/6 at 120, so it was not kept. The API now
+runs with a 10 s limit.
+
 ## Not measured
 
-- **Real server hardware.** No Cloud Run or x86 runs, and no API overhead, cold
-  start or concurrent requests.
+- **Server behavior beyond the table above.** No cold start or concurrent
+  requests, and no other worker counts or densities on Cloud Run.
 - **Other browsers and devices.** Only desktop Chrome, headless, on the main thread
   rather than in a Web Worker. No Firefox, Safari or phones.
 - **Longer time limits.** The frontend waits 30 s for HiGHS; it got 5 s here. More

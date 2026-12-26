@@ -71,18 +71,20 @@ so change settings here, not with `gcloud`.
 ## Sizing
 
 From [the benchmarks](../../benchmarks/report.md), for instances within
-`data/limits.json`:
+`data/limits.json`, and from
+runs on Cloud Run:
 
 | Setting | Value | Reason |
 |---|---|---|
-| CPU | 1 | HiGHS runs on one thread, and was measured on 1 vCPU |
+| CPU | 1 | HiGHS runs on one thread, so a second vCPU would not speed up a solve |
 | Memory | 1 GiB | Peak 380 MB at 120 jobs; 512 MiB would be tight |
-| Request timeout | 30 s | The API gives up on a solve at 20 s and on a request at 23 s; the frontend at 30 s |
+| HiGHS time limit | 10 s | At 5 s, large instances got no schedule on Cloud Run |
+| Request timeout | 30 s | The API gives up on a solve at 25 s and on a request at 28 s; the frontend at 30 s |
 | Solves at once | 1 | Each can use several hundred MB and the one CPU |
 | Request concurrency | 8 | Lets `/health` answer, and extra solves get 429, during a solve |
 | Instances | 0 to 1 | No cost when idle; bounds the cost under load |
 
-The benchmarks did not cover Cloud Run or the API. A local check of the API
+The job limit is 90 for the same reason. A local check of the API
 image (arm64, 1 vCPU, 1 GiB) with 120-job instances of the longest duration
 peaked at 423 MiB. HiGHS found no schedule for those, and answered `unknown`.
 
@@ -95,7 +97,7 @@ images, deploy this service and run it as the runtime account. Only
 
 ## Cost
 
-Within Cloud Run's free tier (180,000 vCPU-seconds, about 36,000 five-second
+Within Cloud Run's free tier (180,000 vCPU-seconds, about 18,000 ten-second
 solves a month) the expected bill is zero. One instance busy all month would
 cost about US$65 at us-central1 list prices (December 2026), plus requests and
 data sent. The budget sends email to the billing administrators at 50%, 90% and

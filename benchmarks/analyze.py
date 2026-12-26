@@ -15,10 +15,14 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+from generate import instance
 from runner import EXACT, HEURISTICS, ROOT
 
 HERE = Path(__file__).parent
 TIERS = ("easy", "medium", "hard", "blocked")
+# The API on Cloud Run is slower than the benchmark machine: the largest size at
+# which HiGHS answered there with time to spare. Measured by hand, see report.md.
+CLOUD_RUN_MAX_JOBS = 90
 ENVIRONMENTS = {"browser": HEURISTICS + ("pumpkin",), "docker-1cpu": HEURISTICS + ("highs", "pumpkin")}
 
 rows = [json.loads(line) for path in sorted((HERE / "results").glob("*.jsonl"))
@@ -138,14 +142,16 @@ def largest(allowed):
     return result
 
 
-max_jobs = largest(TIERS[:3])
+max_jobs = min(largest(TIERS[:3]), CLOUD_RUN_MAX_JOBS)
 tested = [r for r in rows if r["jobs"] <= max_jobs]
 instances = [json.loads(line) for line in (HERE / "instances.jsonl").read_text().splitlines()]
 within = [i for i in instances if len(i["jobs"]) <= max_jobs]
+# The instances of that size that were solved on Cloud Run.
+within += [instance(CLOUD_RUN_MAX_JOBS, 3, 1.0, tightness, seed) for tightness in (0.2, 0.8) for seed in (0, 1, 2)]
 limits = {
     "max_workers": max(r["workers"] for r in tested),
     "max_jobs": max_jobs,
-    "max_precedences": max(r["precedences"] for r in tested),
+    "max_precedences": max(len(i["precedences"]) for i in within),
     "max_duration": max(j["duration"] for i in within for j in i["jobs"]),
     "max_due": max(j["due"] for i in within for j in i["jobs"]),
     "easy_max_jobs": largest(TIERS[:1]),
