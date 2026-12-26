@@ -23,8 +23,8 @@
     <h1>Formulations and algorithms</h1>
     <p>
       Assign jobs to identical workers and order them, respecting precedences. The objective is
-      lexicographic: total lateness, then makespan. The exact models combine the two as
-      <math><mrow><mrow><mo>(</mo><mi>H</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><mo>·</mo><mtext>lateness</mtext><mo>+</mo><mtext>makespan</mtext></mrow></math>.
+      lexicographic: total tardiness, then makespan. The exact models combine the two as
+      <math><mrow><mrow><mo>(</mo><mi>H</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><mo>·</mo><mtext>tardiness</mtext><mo>+</mo><mtext>makespan</mtext></mrow></math>.
     </p>
 
     <section>
@@ -63,13 +63,13 @@
     <section>
       <h2>Constraint programming (Pumpkin)</h2>
       <p>
-        One integer start <math><msub><mi>S</mi><mi>j</mi></msub></math> per job, lateness <math><msub><mi>L</mi><mi>j</mi></msub></math>, makespan <math><mi>C</mi></math> and objective <math><mi>Z</mi></math>.
+        One integer start <math><msub><mi>S</mi><mi>j</mi></msub></math> per job, tardiness <math><msub><mi>T</mi><mi>j</mi></msub></math>, makespan <math><mi>C</mi></math> and objective <math><mi>Z</mi></math>.
         The workers are a single cumulative constraint.
       </p>
       <h3>Decision variables</h3>
       <div class="scroll"><table class="model">
         <tr><th>Start</th><td><math display="block"><mrow><msub><mi>S</mi><mi>j</mi></msub><mo>∈</mo><mo>[</mo><mn>0</mn><mo>,</mo><mi>H</mi><mo>−</mo><msub><mi>p</mi><mi>j</mi></msub><mo>]</mo></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
-        <tr><th>Lateness</th><td><math display="block"><mrow><msub><mi>L</mi><mi>j</mi></msub><mo>∈</mo><mrow><mo>[</mo><mn>0</mn><mo>,</mo><mi>H</mi><mo>]</mo></mrow></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+        <tr><th>Tardiness</th><td><math display="block"><mrow><msub><mi>T</mi><mi>j</mi></msub><mo>∈</mo><mrow><mo>[</mo><mn>0</mn><mo>,</mo><mi>H</mi><mo>]</mo></mrow></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
         <tr><th>Makespan</th><td><math display="block"><mrow><mi>C</mi><mo>∈</mo><mrow><mo>[</mo><msub><mi>C</mi><mtext>LB</mtext></msub><mo>,</mo><mi>H</mi><mo>]</mo></mrow></mrow></math></td><td></td></tr>
         <tr><th>Combined value</th><td><math display="block"><mrow><mi>Z</mi><mo>∈</mo><mrow><mo>[</mo><mn>0</mn><mo>,</mo><msub><mi>Z</mi><mtext>max</mtext></msub><mo>]</mo></mrow></mrow></math></td><td></td></tr>
       </table></div>
@@ -78,9 +78,9 @@
       <div class="scroll"><table class="model">
         <tr><th>Workers</th><td><math display="block"><mrow><mi>cumulative</mi><mo>&#x2061;</mo><mrow><mo>(</mo><msub><mi>S</mi><mi>j</mi></msub><mo>,</mo><msub><mi>p</mi><mi>j</mi></msub><mo>,</mo><mn>1</mn><mo>;</mo><mrow><mi>min</mi><mo>&#x2061;</mo><mrow><mo>(</mo><mi>m</mi><mo>,</mo><mi>n</mi><mo>)</mo></mrow></mrow><mo>)</mo></mrow></mrow></math></td><td><math><mrow><mi>j</mi><mo>:</mo><msub><mi>p</mi><mi>j</mi></msub><mo>&gt;</mo><mn>0</mn></mrow></math></td></tr>
         <tr><th>Precedence</th><td><math display="block"><mrow><msub><mi>S</mi><mi>i</mi></msub><mo>+</mo><msub><mi>p</mi><mi>i</mi></msub><mo>≤</mo><msub><mi>S</mi><mi>j</mi></msub></mrow></math></td><td><math><mrow><mrow><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo></mrow><mo>∈</mo><mi>A</mi></mrow></math></td></tr>
-        <tr><th>Lateness</th><td><math display="block"><mrow><msub><mi>L</mi><mi>j</mi></msub><mo>≥</mo><msub><mi>S</mi><mi>j</mi></msub><mo>+</mo><msub><mi>p</mi><mi>j</mi></msub><mo>−</mo><mrow><mi>min</mi><mo>&#x2061;</mo><mrow><mo>(</mo><msub><mi>d</mi><mi>j</mi></msub><mo>,</mo><mi>H</mi><mo>)</mo></mrow></mrow></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
+        <tr><th>Tardiness</th><td><math display="block"><mrow><msub><mi>T</mi><mi>j</mi></msub><mo>≥</mo><msub><mi>S</mi><mi>j</mi></msub><mo>+</mo><msub><mi>p</mi><mi>j</mi></msub><mo>−</mo><mrow><mi>min</mi><mo>&#x2061;</mo><mrow><mo>(</mo><msub><mi>d</mi><mi>j</mi></msub><mo>,</mo><mi>H</mi><mo>)</mo></mrow></mrow></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
         <tr><th>Makespan</th><td><math display="block"><mrow><mi>C</mi><mo>≥</mo><msub><mi>S</mi><mi>j</mi></msub><mo>+</mo><msub><mi>p</mi><mi>j</mi></msub></mrow></math></td><td><math><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></math></td></tr>
-        <tr><th>Combined value</th><td><math display="block"><mrow><mi>Z</mi><mo>≥</mo><mrow><mo>(</mo><mi>H</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><munder><mo>∑</mo><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></munder><msub><mi>L</mi><mi>j</mi></msub><mo>+</mo><mi>C</mi></mrow></math></td><td></td></tr>
+        <tr><th>Combined value</th><td><math display="block"><mrow><mi>Z</mi><mo>≥</mo><mrow><mo>(</mo><mi>H</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><munder><mo>∑</mo><mrow><mi>j</mi><mo>∈</mo><mi>J</mi></mrow></munder><msub><mi>T</mi><mi>j</mi></msub><mo>+</mo><mi>C</mi></mrow></math></td><td></td></tr>
       </table></div>
       <h3>Objective</h3>
       <div class="scroll"><table class="model">
@@ -147,7 +147,7 @@ LocalSearch(order):                     // first improvement
 
     <section>
       <h2>Simulated annealing</h2>
-<pre><code>Energy(order) = total lateness + 0.01 · makespan
+<pre><code>Energy(order) = total tardiness + 0.01 · makespan
 
 Annealing:
   order ← random precedence-feasible order;  best ← order
