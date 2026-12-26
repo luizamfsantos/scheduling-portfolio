@@ -3,13 +3,12 @@
 use gloo_net::http::Request;
 use gloo_timers::callback::Timeout;
 use scheduling_core::{Frame, Instance, SolveStatus, Solved};
-use scheduling_frontend::mock;
 use scheduling_frontend::protocol::{self, LocalSolver, Reply};
 use scheduling_frontend::runs::verify;
 use wasm_bindgen::prelude::*;
 use web_sys::{AbortController, Event, MessageEvent, Worker};
 
-/// Base URL of the API, fixed at build time. Without it HiGHS is mocked.
+/// Base URL of the API, fixed at build time. Without it HiGHS cannot run.
 pub fn api_url() -> Option<&'static str> {
     option_env!("SCHEDULING_API_URL")
         .map(|url| url.trim_end_matches('/'))
@@ -41,8 +40,9 @@ impl Solver {
 
     pub fn tag(self) -> &'static str {
         match self {
-            Self::Annealing | Self::Grasp | Self::Pumpkin => "in your browser",
-            Self::Highs => "server",
+            Self::Annealing | Self::Grasp => "Metaheuristic",
+            Self::Pumpkin => "Constraint programming",
+            Self::Highs => "MIP",
         }
     }
 }
@@ -107,8 +107,7 @@ pub fn run_local(
 /// `POST {api}/solve` with an [`Instance`], answered by [`Solved`].
 pub async fn highs(instance: Instance, abort: AbortController) -> Result<Vec<Frame>, String> {
     let Some(base) = api_url() else {
-        gloo_timers::future::TimeoutFuture::new(1_200).await;
-        return mock::highs(&instance).map_err(|e| e.to_string());
+        return Err("No server is configured for HiGHS.".into());
     };
     let signal = abort.signal();
     // Aborts the request if it is still pending; cancelled when dropped.

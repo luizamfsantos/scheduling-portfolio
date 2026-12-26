@@ -3,14 +3,21 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use scheduling_core::{Frame, Instance, decode};
-use scheduling_frontend::checks::{Draft, Limits, check, job_name};
+use scheduling_frontend::checks::{Difficulty, Draft, Limits, check, job_name};
+use scheduling_frontend::presets::{self, RANDOM_SIZES};
 use scheduling_frontend::protocol::{LocalSolver, Reply};
 use web_sys::AbortController;
 
-use crate::chart::{Chart, reduced_motion};
+use crate::chart::{Chart, MAX_JOBS_WITH_ARROWS, reduced_motion};
 use crate::solve::{self, LocalRun, SLOW_AFTER_MS, Solver, api_url};
 
 const STEP_MS: u32 = 1_500;
+const REPOSITORY: &str = "https://github.com/luizamfsantos/scheduling-portfolio";
+/// The page opens on a random instance this large, always the same one.
+const FIRST_JOBS: usize = 30;
+const FIRST_SEED: u64 = 1;
+/// The width from which `style.css` puts the editor beside the chart.
+const WIDE: &str = "(min-width: 60rem)";
 
 /// A job being edited. `key` survives removals, unlike the position.
 #[derive(Clone, Copy)]
@@ -34,20 +41,23 @@ struct Editor {
     jobs: RwSignal<Vec<JobRow>>,
     edges: RwSignal<Vec<EdgeRow>>,
     next_key: StoredValue<usize>,
+    /// What "Reset" returns to.
+    loaded: StoredValue<Instance>,
     /// Owns the row signals, so they outlive the form that adds them.
     owner: StoredValue<Owner>,
 }
 
 impl Editor {
-    fn sample() -> Self {
+    fn new(instance: Instance) -> Self {
         let editor = Self {
             workers: RwSignal::new(String::new()),
             jobs: RwSignal::new(Vec::new()),
             edges: RwSignal::new(Vec::new()),
             next_key: StoredValue::new(0),
+            loaded: StoredValue::new(instance.clone()),
             owner: StoredValue::new(Owner::current().expect("called from a component")),
         };
-        editor.load_sample();
+        editor.load(instance);
         editor
     }
 
@@ -75,9 +85,8 @@ impl Editor {
         })
     }
 
-    fn load_sample(self) {
-        let sample: Instance = serde_json::from_str(include_str!("../../../data/sample.json"))
-            .expect("bundled sample is valid");
+    fn load(self, sample: Instance) {
+        self.loaded.set_value(sample.clone());
         let jobs: Vec<_> = sample
             .jobs
             .iter()
@@ -283,7 +292,7 @@ impl Run {
 #[component]
 pub fn App() -> impl IntoView {
     let limits = Limits::bundled();
-    let editor = Editor::sample();
+    let editor = Editor::new(presets::random(FIRST_JOBS, FIRST_SEED));
     let run = Run::new();
     let solver = RwSignal::new(Solver::Annealing);
     let report = Memo::new(move |_| check(&editor.draft(), &limits));
@@ -306,8 +315,20 @@ pub fn App() -> impl IntoView {
         }
     });
 
+    // Why HiGHS cannot take this instance, if that is so.
+    let refusal = Memo::new(move |_| {
+        if solver.get() != Solver::Highs {
+            return None;
+        }
+        if api_url().is_none() {
+            return Some("This build has no server configured, so HiGHS cannot run.".to_string());
+        }
+        instance.with(|i| limits.server_refusal(i.as_ref()?))
+    });
     let start = move || {
-        if let Some(instance) = instance.get_untracked() {
+        if refusal.get_untracked().is_none()
+            && let Some(instance) = instance.get_untracked()
+        {
             run.start(solver.get_untracked(), instance);
         }
     };
@@ -324,24 +345,20 @@ pub fn App() -> impl IntoView {
 
     view! {
         <header>
-            <h1>"Scheduling, one improvement at a time"</h1>
+            <h1>"Parallel-machine scheduling with precedence constraints"</h1>
+            <p>"Identical parallel machines, precedence constraints, no preemption."</p>
             <p>
-                "Assign jobs to identical workers and choose the order on each. Every job has a "
-                <b>"duration"</b> " and a " <b>"due time"</b> ". A " <b>"precedence"</b>
-                " A → B means B cannot start until A has finished, on any worker. Workers run one
-                job at a time, without interruption."
+                "Lexicographic objective: minimize total tardiness, then makespan (P | prec | ΣT"
+                <sub>"j"</sub> ", C" <sub>"max"</sub> ")."
             </p>
             <p>
-                "The goal is the least " <b>"total lateness"</b>
-                " (time past due, summed over jobs), then the shortest " <b>"makespan"</b>
-                " (when the last job ends). Pick a solver and watch it improve the schedule."
-            </p>
-            <p>
-                <a href="report.html">"How far do the solvers get? Read the measurements"</a>
+                "Rust/WASM front end; Rust solvers in the browser, HiGHS behind a Rust API. "
+                <a href=REPOSITORY>"GitHub"</a> " · " <a href="formulation.html">"Formulations"</a> " · "
+                <a href="report.html">"Benchmarks"</a>
             </p>
         </header>
         <main>
-            <section aria-labelledby="solver-title">
+            <section class="solver" aria-labelledby="solver-title">
                 <h2 id="solver-title">"Solver"</h2>
                 <div class="solvers" role="radiogroup" aria-labelledby="solver-title">
                     {Solver::ALL
@@ -362,54 +379,16 @@ pub fn App() -> impl IntoView {
                         })
                         .collect_view()}
                 </div>
-                <Show when=move || matches!(solver.get(), Solver::Annealing | Solver::Grasp)>
-                    <p class="note">"Demo solver: a simple stand-in until the real one is ready."</p>
-                </Show>
-                <Show when=move || solver.get() == Solver::Highs && api_url().is_none()>
-                    <p class="note mock">
-                        "Mock data: no server is configured, so these are not HiGHS results."
-                    </p>
-                </Show>
             </section>
-
-            <Inputs editor=editor limits=limits />
-            <section aria-live="polite">
-                    {move || {
-                        let report = report.get();
-                        view! {
-                            {report
-                                .difficulty
-                                .map(|d| {
-                                    view! {
-                                        <p>
-                                            "Difficulty: "
-                                            <span class=format!(
-                                                "badge {}",
-                                                d.label().to_lowercase(),
-                                            )>{d.label()}</span>
-                                        </p>
-                                    }
-                                })}
-                            <ul class="errors">
-                                {report.errors.into_iter().map(|e| view! { <li>{e}</li> }).collect_view()}
-                            </ul>
-                            <ul class="warnings">
-                                {report
-                                    .warnings
-                                    .into_iter()
-                                    .map(|w| view! { <li>{w}</li> })
-                                    .collect_view()}
-                            </ul>
-                        }
-                    }}
-                </section>
 
             <section class="results" aria-labelledby="results-title">
                 <h2 id="results-title">"Schedule"</h2>
                 <div class="controls">
                     <button
                         class="primary"
-                        disabled=move || instance.get().is_none() || running()
+                        disabled=move || {
+                            instance.get().is_none() || refusal.get().is_some() || running()
+                        }
                         on:click=move |_| start()
                     >
                         "Solve"
@@ -433,6 +412,7 @@ pub fn App() -> impl IntoView {
                         }>"Cancel"</button>
                     </Show>
                 </div>
+                {move || refusal.get().map(|why| view! { <p class="blocked">{why}</p> })}
                 <div role="status">
                     {move || match run.status.get() {
                         Status::Running { slow: false } => Some(view! { <p>"Solving…"</p> }.into_any()),
@@ -470,11 +450,11 @@ pub fn App() -> impl IntoView {
                         Status::Idle | Status::Done => None,
                     }}
                 </div>
-                <Metrics frame=frame run=run />
                 {move || {
                     instance
                         .get()
                         .map(|instance| {
+                            let arrows = instance.jobs.len() <= MAX_JOBS_WITH_ARROWS;
                             view! {
                                 <Chart instance=instance.clone() schedule=schedule span=span />
                                 <p class="legend">
@@ -484,27 +464,101 @@ pub fn App() -> impl IntoView {
                                     "late"
                                     <span class="key wait-key"></span>
                                     "waiting"
-                                    <span class="arrow-key">"→"</span>
-                                    "precedence"
+                                    <span class="arrow-key">
+                                        {if arrows {
+                                            "→ precedence"
+                                        } else {
+                                            "Precedence arrows hidden at this size"
+                                        }}
+                                    </span>
                                 </p>
+                                <Metrics frame=frame run=run solver=solver />
                                 <Table instance=instance schedule=schedule />
                             }
                         })
                 }}
+            </section>
+
+            <section class="instance" aria-labelledby="input-title">
+                <h2 id="input-title">"Instance"</h2>
+                <Presets editor=editor />
+                <div aria-live="polite">
+                    {move || {
+                        let report = report.get();
+                        view! {
+                            {report
+                                .difficulty
+                                .map(|d| {
+                                    view! {
+                                        <p>
+                                            "Difficulty: "
+                                            <span class=format!(
+                                                "badge {}",
+                                                d.label().to_lowercase(),
+                                            )>{d.label()}</span>
+                                            {(d == Difficulty::Intractable)
+                                                .then_some(
+                                                    view! {
+                                                        <small>
+                                                            " 240 jobs: HiGHS found no feasible solution"
+                                                        </small>
+                                                    },
+                                                )}
+                                        </p>
+                                    }
+                                })}
+                            <ul class="errors">
+                                {report.errors.into_iter().map(|e| view! { <li>{e}</li> }).collect_view()}
+                            </ul>
+                            <ul class="warnings">
+                                {report
+                                    .warnings
+                                    .into_iter()
+                                    .map(|w| view! { <li>{w}</li> })
+                                    .collect_view()}
+                            </ul>
+                        }
+                    }}
+                </div>
+                <Inputs editor=editor limits=limits />
             </section>
         </main>
     }
 }
 
 #[component]
+fn Presets(editor: Editor) -> impl IntoView {
+    view! {
+        <div class="presets">
+            <button on:click=move |_| editor.load(presets::sample())>"Sample: 8 jobs"</button>
+            <span>"Random:"</span>
+            {RANDOM_SIZES
+                .into_iter()
+                .map(|jobs| {
+                    view! {
+                        <button on:click=move |_| {
+                            editor.load(presets::random(jobs, js_sys::Date::now() as u64))
+                        }>{format!("{jobs} jobs")}</button>
+                    }
+                })
+                .collect_view()}
+        </div>
+    }
+}
+
+#[component]
 fn Inputs(editor: Editor, limits: Limits) -> impl IntoView {
-    let options = move |selected: RwSignal<usize>| {
+    // Hundreds of edges times hundreds of jobs is too much to build up front, so
+    // a list holds only its selection until it is about to be used.
+    let options = move |selected: RwSignal<usize>, open: RwSignal<bool>| {
         move || {
+            let open = open.get();
             editor
                 .jobs
                 .get()
                 .into_iter()
                 .enumerate()
+                .filter(|(_, job)| open || job.key == selected.get_untracked())
                 .map(|(i, job)| {
                     view! {
                         <option value=job.key selected=job.key == selected.get_untracked()>
@@ -528,9 +582,14 @@ fn Inputs(editor: Editor, limits: Limits) -> impl IntoView {
             .with(|jobs| jobs.iter().position(|j| j.key == key).unwrap_or(0))
     };
 
+    let wide = window()
+        .match_media(WIDE)
+        .ok()
+        .flatten()
+        .is_some_and(|query| query.matches());
     view! {
-        <section aria-labelledby="input-title">
-            <h2 id="input-title">"Instance"</h2>
+        <details class="editor" open=wide>
+            <summary>"Edit instance"</summary>
             <label class="workers">
                 "Workers"
                 <input
@@ -566,7 +625,7 @@ fn Inputs(editor: Editor, limits: Limits) -> impl IntoView {
                         type="number"
                         inputmode="numeric"
                         min="1"
-                        max=limits.max_due
+                        max=limits.browser_max_due
                         aria-label=move || format!("{} due time", job_name(position(job.key)))
                         prop:value=move || job.due.get()
                         on:input=move |e| job.due.set(event_target_value(&e))
@@ -592,7 +651,7 @@ fn Inputs(editor: Editor, limits: Limits) -> impl IntoView {
                 </div>
             </For>
             <button
-                disabled=move || { editor.jobs.with(Vec::len) >= limits.max_jobs }
+                disabled=move || { editor.jobs.with(Vec::len) >= limits.browser_max_jobs }
                 on:click=move |_| {
                     let job = editor.job(3, 10);
                     editor.jobs.update(|jobs| jobs.push(job));
@@ -604,13 +663,23 @@ fn Inputs(editor: Editor, limits: Limits) -> impl IntoView {
             <h3>"Precedence"</h3>
             <For each=move || editor.edges.get() key=|e| e.key let:edge>
                 <div class="row edge">
-                    <select aria-label="Before" on:change=choose(edge.before)>
-                        {options(edge.before)}
-                    </select>
-                    <span>"→"</span>
-                    <select aria-label="After" on:change=choose(edge.after)>
-                        {options(edge.after)}
-                    </select>
+                    {[("Before", edge.before), ("After", edge.after)]
+                        .map(|(label, end)| {
+                            let open = RwSignal::new(false);
+                            view! {
+                                <select
+                                    aria-label=label
+                                    on:focus=move |_| open.set(true)
+                                    on:change=choose(end)
+                                >
+                                    {options(end, open)}
+                                </select>
+                            }
+                        })
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, select)| view! { {(i == 1).then_some(view! { <span>"→"</span> })} {select} })
+                        .collect_view()}
                     <button
                         class="remove"
                         aria-label="Remove precedence"
@@ -626,7 +695,7 @@ fn Inputs(editor: Editor, limits: Limits) -> impl IntoView {
                 <button
                     disabled=move || {
                         editor.jobs.with(Vec::len) < 2
-                            || editor.edges.with(Vec::len) >= limits.max_precedences
+                            || editor.edges.with(Vec::len) >= limits.browser_max_precedences
                     }
                     on:click=move |_| {
                         let jobs = editor.jobs.get_untracked();
@@ -638,15 +707,15 @@ fn Inputs(editor: Editor, limits: Limits) -> impl IntoView {
                 >
                     "Add precedence"
                 </button>
-                <button on:click=move |_| editor.load_sample()>"Reset to sample"</button>
+                <button on:click=move |_| editor.load(editor.loaded.get_value())>"Reset"</button>
             </div>
-        </section>
+        </details>
     }
 }
 
 #[component]
-fn Metrics(frame: Memo<Option<Frame>>, run: Run) -> impl IntoView {
-    let item = |name: String, value: String| {
+fn Metrics(frame: Memo<Option<Frame>>, run: Run, solver: RwSignal<Solver>) -> impl IntoView {
+    let item = |name: &'static str, value: String| {
         view! {
             <div>
                 <dt>{name}</dt>
@@ -656,30 +725,61 @@ fn Metrics(frame: Memo<Option<Frame>>, run: Run) -> impl IntoView {
     };
     move || {
         frame.get().map(|frame| {
-            let step = format!("{} / {}", run.index.get() + 1, run.frames.with(Vec::len));
+            let time = match frame.time_ms {
+                0 => "<1 ms".to_string(),
+                ms => format!("{ms} ms"),
+            };
+            let exact = matches!(solver.get_untracked(), Solver::Pumpkin | Solver::Highs);
+            // Optimality belongs to the run, which its last frame reports.
+            let optimal = run.frames.with(|frames| {
+                let last = frames.last()?;
+                Some(last.counters.get("proven_optimal") == Some(&1))
+            });
             view! {
                 <dl class="metrics">
-                    {item("Total lateness".into(), frame.objective.to_string())}
-                    {item("Makespan".into(), frame.makespan.to_string())}
-                    {frame.bound.map(|b| item("Lateness bound".into(), b.to_string()))}
-                    {item("Step".into(), step)}
-                    {item("Solver time".into(), format!("{} ms", frame.time_ms))}
-                    {frame
-                        .counters
-                        .into_iter()
-                        .map(|(name, value)| item(name.replace('_', " "), value.to_string()))
-                        .collect_view()}
+                    {item("Total tardiness", frame.objective.to_string())}
+                    {item("Makespan", frame.makespan.to_string())}
+                    {item("Solver time", time)}
+                    {if exact {
+                        view! {
+                            {item("Optimal", if optimal == Some(true) { "Yes" } else { "No" }.into())}
+                            {item(
+                                "Lower bound",
+                                frame.bound.map_or("–".into(), |b| b.to_string()),
+                            )}
+                        }
+                            .into_any()
+                    } else {
+                        frame
+                            .counters
+                            .get("evaluations")
+                            .map(|&n| item("Iterations", grouped(n)))
+                            .into_any()
+                    }}
                 </dl>
             }
         })
     }
 }
 
+/// `1234567` as `1,234,567`.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 #[component]
 fn Table(instance: Instance, schedule: Memo<Option<scheduling_core::Schedule>>) -> impl IntoView {
     view! {
         <details>
-            <summary>"Schedule table"</summary>
+            <summary>"Table"</summary>
             <table>
                 <thead>
                     <tr>
@@ -688,7 +788,7 @@ fn Table(instance: Instance, schedule: Memo<Option<scheduling_core::Schedule>>) 
                         <th>"Start"</th>
                         <th>"End"</th>
                         <th>"Due"</th>
-                        <th>"Late by"</th>
+                        <th>"Tardiness"</th>
                     </tr>
                 </thead>
                 <tbody>

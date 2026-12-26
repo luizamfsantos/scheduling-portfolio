@@ -31,7 +31,7 @@ jobs:
       - run: trunk build --release --locked --public-url "${{ steps.pages.outputs.base_path }}/"
         working-directory: crates/frontend
         env:
-          # Repository variable; while unset, HiGHS shows mock data.
+          # Repository variable; while unset, HiGHS cannot run.
           SCHEDULING_API_URL: ${{ vars.SCHEDULING_API_URL }}
       - uses: actions/upload-pages-artifact@v5
         with:

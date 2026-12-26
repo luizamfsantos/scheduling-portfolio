@@ -12,8 +12,13 @@ const ROW: f64 = 52.0;
 const BLOCK: f64 = 30.0;
 /// Space above the blocks in a row, used by arrows between neighbours.
 const TOP: f64 = 16.0;
-/// Narrowest time unit; longer schedules scroll sideways.
-const MIN_UNIT: f64 = 14.0;
+/// Space right of the last tick, for its label.
+const RIGHT: f64 = 14.0;
+/// Width of one character of a job label, and the space around a label.
+const CHARACTER: f64 = 6.5;
+const PADDING: f64 = 3.0;
+/// More arrows than this hide the chart.
+pub const MAX_JOBS_WITH_ARROWS: usize = 60;
 const TWEEN_MS: f64 = 900.0;
 
 pub fn reduced_motion() -> bool {
@@ -60,13 +65,14 @@ pub fn Chart(
     let progress = RwSignal::new(1.0);
     let generation = StoredValue::new(0u64);
     Effect::new(move |_| {
+        // Ends any tween in progress.
+        generation.update_value(|g| *g += 1);
         let Some(schedule) = schedule.get() else {
             shown.set(Vec::new());
             return;
         };
         let target = blocks(&schedule);
         let from = shown.get_untracked();
-        generation.update_value(|g| *g += 1);
         if from.is_empty() || reduced_motion() {
             shown.set(target);
             progress.set(1.0);
@@ -100,16 +106,17 @@ pub fn Chart(
     let resize = window_event_listener(leptos::ev::resize, move |_| measure());
     on_cleanup(move || resize.remove());
 
-    let unit = Memo::new(move |_| {
-        ((available.get() - GUTTER - 8.0) / span.get().max(1) as f64).max(MIN_UNIT)
-    });
+    // The whole makespan fits the panel.
+    let unit =
+        Memo::new(move |_| (available.get() - GUTTER - RIGHT).max(1.0) / span.get().max(1) as f64);
     let x = move |time: f64| GUTTER + time * unit.get();
     let top = |row: f64| AXIS + row * ROW + TOP;
-    let width = move || x(span.get().max(1) as f64) + 8.0;
+    let width = move || x(span.get().max(1) as f64) + RIGHT;
     let height = AXIS + instance.workers as f64 * ROW;
 
     let ticks = move || {
-        let span = span.get().max(1);
+        // No scale until there is a schedule.
+        let span = span.get();
         // Round steps at least 32px apart.
         let step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000]
             .into_iter()
@@ -117,6 +124,7 @@ pub fn Chart(
             .unwrap_or(10_000);
         (0..=span)
             .step_by(step as usize)
+            .filter(move |_| span > 0)
             .map(|t| {
                 view! {
                     <line class="tick" x1=x(t as f64) x2=x(t as f64) y1=AXIS y2=height />
@@ -163,15 +171,23 @@ pub fn Chart(
         }
     };
 
-    let jobs = (0..instance.jobs.len())
-        .map(|job| {
-            let due = u64::from(instance.jobs[job].due);
-            let block = Memo::new(move |_| shown.with(|s| s.get(job).copied()));
-            let scheduled = Memo::new(move |_| schedule.with(|s| s.as_ref().map(|s| s.jobs[job])));
-            let late = move || scheduled.get().is_some_and(|s| s.end > due);
-            move || {
-                block.get().map(|b| {
-                    let w = (b.length * unit.get() - 2.0).max(2.0);
+    let jobs =
+        (0..instance.jobs.len())
+            .map(|job| {
+                let due = u64::from(instance.jobs[job].due);
+                let block = Memo::new(move |_| shown.with(|s| s.get(job).copied()));
+                let scheduled = Memo::new(move |_| {
+                    schedule.with(|s| s.as_ref().and_then(|s| s.jobs.get(job).copied()))
+                });
+                let late = move || scheduled.get().is_some_and(|s| s.end > due);
+                move || {
+                    block.get().map(|b| {
+                    // A gap between neighbours, smaller where blocks are narrow,
+                    // so that they never overlap.
+                    let length = b.length * unit.get();
+                    let gap = (length * 0.2).min(2.0);
+                    let w = length - gap;
+                    let left = x(b.start) + gap / 2.0;
                     let title = scheduled.get().map(|s| {
                         format!(
                             "{}: {} to {}, due {due}{}",
@@ -181,23 +197,27 @@ pub fn Chart(
                             if s.end > due { " (late)" } else { "" },
                         )
                     });
+                    // The name, or only its number, or nothing: what fits.
+                    let fits = |text: &String| text.len() as f64 * CHARACTER + PADDING <= w;
+                    let label = [job_name(job), (job + 1).to_string()].into_iter().find(fits);
                     view! {
-                        <g class="job" class:late=late>
+                        <g class="job" class:late=late class:narrow=w < 8.0>
                             <title>{title}</title>
-                            <rect x=x(b.start) + 1.0 y=top(b.row) width=w height=BLOCK rx="4" />
-                            <text x=x(b.start) + 1.0 + w / 2.0 y=top(b.row) + BLOCK / 2.0>
-                                {job_name(job)}
+                            <rect x=left y=top(b.row) width=w height=BLOCK rx=(w / 4.0).min(4.0) />
+                            <text x=left + w / 2.0 y=top(b.row) + BLOCK / 2.0>
+                                {label}
                             </text>
                         </g>
                     }
                 })
-            }
-        })
-        .collect_view();
+                }
+            })
+            .collect_view();
 
     let arrows = instance
         .precedences
         .iter()
+        .filter(|_| instance.jobs.len() <= MAX_JOBS_WITH_ARROWS)
         .map(|p| {
             let (before, after) = (p.before, p.after);
             let path = move || {
@@ -226,8 +246,10 @@ pub fn Chart(
         })
         .collect_view();
 
+    // Past a few jobs the arrows would bury the labels.
+    let dense = instance.jobs.len() > 15;
     view! {
-        <div class="chart" node_ref=scroller>
+        <div class="chart" class:dense=dense node_ref=scroller>
             <svg
                 width=width
                 height=height

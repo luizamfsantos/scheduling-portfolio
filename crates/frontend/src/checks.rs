@@ -1,9 +1,14 @@
 //! Instant input checks and the difficulty label.
 
+use std::sync::LazyLock;
+
 use scheduling_core::{Instance, Job, Precedence, find_cycle};
 use serde::Deserialize;
 
-/// From `data/limits.json`, which the API enforces too.
+const LIMITS_JSON: &str = include_str!("../../../data/limits.json");
+
+/// From `data/limits.json`. The `max_*` fields are the server's, which the API
+/// enforces; the `browser_*` fields bound what can be entered at all.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Limits {
     pub max_workers: u32,
@@ -11,14 +16,44 @@ pub struct Limits {
     pub max_precedences: usize,
     pub max_duration: u32,
     pub max_due: u32,
-    pub easy_max_jobs: usize,
-    pub medium_max_jobs: usize,
+    pub browser_max_jobs: usize,
+    pub browser_max_precedences: usize,
+    pub browser_max_due: u32,
 }
 
 impl Limits {
     pub fn bundled() -> Self {
-        serde_json::from_str(include_str!("../../../data/limits.json"))
-            .expect("bundled limits are valid")
+        serde_json::from_str(LIMITS_JSON).expect("bundled limits are valid")
+    }
+
+    /// Why the server would refuse `instance`, if it would.
+    pub fn server_refusal(&self, instance: &Instance) -> Option<String> {
+        let longest = instance.jobs.iter().map(|j| j.duration).max();
+        let latest = instance.jobs.iter().map(|j| j.due).max();
+        [
+            ("jobs", instance.jobs.len(), self.max_jobs),
+            ("workers", instance.workers, self.max_workers as usize),
+            (
+                "precedences",
+                instance.precedences.len(),
+                self.max_precedences,
+            ),
+            (
+                "time units per job",
+                longest.unwrap_or(0) as usize,
+                self.max_duration as usize,
+            ),
+            (
+                "as the latest due time",
+                latest.unwrap_or(0) as usize,
+                self.max_due as usize,
+            ),
+        ]
+        .into_iter()
+        .find(|&(_, value, max)| value > max)
+        .map(|(what, value, max)| {
+            format!("The HiGHS server accepts at most {max} {what}; this instance has {value}.")
+        })
     }
 }
 
@@ -36,6 +71,7 @@ pub enum Difficulty {
     Easy,
     Medium,
     Hard,
+    Intractable,
 }
 
 impl Difficulty {
@@ -44,15 +80,73 @@ impl Difficulty {
             Self::Easy => "Easy",
             Self::Medium => "Medium",
             Self::Hard => "Hard",
+            Self::Intractable => "Intractable",
         }
     }
+}
 
-    fn harder(self) -> Self {
-        match self {
-            Self::Easy => Self::Medium,
-            _ => Self::Hard,
-        }
+/// An instance shape the benchmarks measured.
+#[derive(Debug, Clone, Copy, Deserialize)]
+struct Shape {
+    jobs: usize,
+    workers: f64,
+    density: f64,
+    tightness: f64,
+}
+
+/// The measured shapes by tier, written by `benchmarks/analyze.py`.
+#[derive(Deserialize)]
+struct Tiers {
+    easy: Vec<Shape>,
+    medium: Vec<Shape>,
+    hard: Vec<Shape>,
+    blocked: Vec<Shape>,
+}
+
+static TIERS: LazyLock<Tiers> = LazyLock::new(|| {
+    #[derive(Deserialize)]
+    struct File {
+        tiers: Tiers,
     }
+    serde_json::from_str::<File>(LIMITS_JSON)
+        .expect("bundled tiers are valid")
+        .tiers
+});
+
+/// The tier of the measured shape nearest to `instance`, among those of the
+/// smallest measured size that is at least as large. `finish` is each job's
+/// earliest finish. Density and tightness are as in `benchmarks/generate.py`.
+fn difficulty(jobs: &[Job], workers: u32, edges: usize, finish: &[u64]) -> Difficulty {
+    let n = jobs.len();
+    let work: u64 = jobs.iter().map(|j| u64::from(j.duration)).sum();
+    let slack: u64 = jobs
+        .iter()
+        .zip(finish)
+        .map(|(job, &end)| u64::from(job.due).saturating_sub(end))
+        .sum();
+    let workers = f64::from(workers);
+    let density = edges as f64 / n as f64;
+    let tightness = (1.0 - (slack as f64 / n as f64) / (work as f64 / workers)).max(0.0);
+    let distance = |s: &Shape| {
+        (s.workers - workers).abs() / 3.0
+            + (s.density - density).abs() / 2.0
+            + (s.tightness - tightness).abs() / 0.3
+    };
+    let shapes = || {
+        [
+            (Difficulty::Easy, &TIERS.easy),
+            (Difficulty::Medium, &TIERS.medium),
+            (Difficulty::Hard, &TIERS.hard),
+            (Difficulty::Intractable, &TIERS.blocked),
+        ]
+        .into_iter()
+        .flat_map(|(tier, shapes)| shapes.iter().map(move |s| (tier, s)))
+    };
+    let size = shapes().map(|(_, s)| s.jobs).filter(|&s| s >= n).min();
+    shapes()
+        .filter(|(_, s)| size.is_none_or(|size| s.jobs == size))
+        .min_by(|a, b| distance(a.1).total_cmp(&distance(b.1)))
+        .map_or(Difficulty::Intractable, |(tier, _)| tier)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -87,11 +181,14 @@ pub fn check(draft: &Draft, limits: &Limits) -> Report {
     if draft.jobs.is_empty() {
         errors.push("Add at least one job.".into());
     }
-    if draft.jobs.len() > limits.max_jobs {
-        errors.push(format!("At most {} jobs.", limits.max_jobs));
+    if draft.jobs.len() > limits.browser_max_jobs {
+        errors.push(format!("At most {} jobs.", limits.browser_max_jobs));
     }
-    if draft.precedences.len() > limits.max_precedences {
-        errors.push(format!("At most {} precedences.", limits.max_precedences));
+    if draft.precedences.len() > limits.browser_max_precedences {
+        errors.push(format!(
+            "At most {} precedences.",
+            limits.browser_max_precedences
+        ));
     }
     let jobs: Vec<Job> = draft
         .jobs
@@ -109,7 +206,7 @@ pub fn check(draft: &Draft, limits: &Limits) -> Report {
                 due: number(
                     due,
                     &format!("{name} due time"),
-                    limits.max_due,
+                    limits.browser_max_due,
                     &mut errors,
                 ),
             }
@@ -159,7 +256,7 @@ pub fn check(draft: &Draft, limits: &Limits) -> Report {
     for (i, job) in jobs.iter().enumerate() {
         if finish[i] > u64::from(job.due) {
             warnings.push(format!(
-                "{} is late in every schedule: it cannot finish before {}, due {}.",
+                "{}: earliest finish {} > due {}",
                 job_name(i),
                 finish[i],
                 job.due
@@ -167,19 +264,7 @@ pub fn check(draft: &Draft, limits: &Limits) -> Report {
         }
     }
 
-    let mut difficulty = if jobs.len() <= limits.easy_max_jobs {
-        Difficulty::Easy
-    } else if jobs.len() <= limits.medium_max_jobs {
-        Difficulty::Medium
-    } else {
-        Difficulty::Hard
-    };
-    // Tight due times: an even split of the work ends after the average due time.
-    let work: u64 = jobs.iter().map(|j| u64::from(j.duration)).sum();
-    let due: u64 = jobs.iter().map(|j| u64::from(j.due)).sum();
-    if work * jobs.len() as u64 > due * u64::from(workers) {
-        difficulty = difficulty.harder();
-    }
+    let difficulty = difficulty(&jobs, workers, edges.len(), &finish);
 
     Report {
         instance: Some(Instance {
@@ -237,6 +322,52 @@ mod tests {
             &Limits::bundled(),
         );
         assert_eq!(report.warnings.len(), 1);
-        assert!(report.warnings[0].starts_with("J2"));
+        assert_eq!(report.warnings[0], "J2: earliest finish 8 > due 6");
+    }
+
+    #[test]
+    fn labels_benchmark_instances_with_their_measured_tier() {
+        #[derive(Deserialize)]
+        struct Row {
+            name: String,
+            #[serde(flatten)]
+            instance: Instance,
+        }
+        for line in include_str!("../../../benchmarks/instances.jsonl").lines() {
+            let Row { name, instance } = serde_json::from_str(line).unwrap();
+            let draft = Draft {
+                workers: instance.workers.to_string(),
+                jobs: instance
+                    .jobs
+                    .iter()
+                    .map(|j| (j.duration.to_string(), j.due.to_string()))
+                    .collect(),
+                precedences: instance
+                    .precedences
+                    .iter()
+                    .map(|p| (p.before, p.after))
+                    .collect(),
+            };
+            let found = check(&draft, &Limits::bundled()).difficulty.unwrap();
+            // The name is `n<jobs>-m<workers>-d<density>-t<tightness>-s<seed>`.
+            let shape: Vec<f64> = name
+                .split('-')
+                .map(|part| part[1..].parse().unwrap())
+                .collect();
+            let is_cell = |s: &&Shape| {
+                (s.jobs as f64, s.workers, s.density, s.tightness)
+                    == (shape[0], shape[1], shape[2], shape[3])
+            };
+            let measured = if TIERS.easy.iter().any(|s| is_cell(&s)) {
+                Difficulty::Easy
+            } else if TIERS.medium.iter().any(|s| is_cell(&s)) {
+                Difficulty::Medium
+            } else if TIERS.hard.iter().any(|s| is_cell(&s)) {
+                Difficulty::Hard
+            } else {
+                Difficulty::Intractable
+            };
+            assert_eq!(found, measured, "{name}");
+        }
     }
 }

@@ -11,22 +11,19 @@ from the repository variable of the same name. In the repository settings, the
 Pages source must be "GitHub Actions".
 
 Limits and difficulty come from [`data/limits.json`](../../data/limits.json),
-built into the app.
+built into the app. The `browser_max_*` limits bound the editor; the other
+`max_*` limits are the server's, and HiGHS is disabled beyond them.
 
-## Still mocked
+## Solvers
 
-| What                      | Where                      | Replace with                        |
-|---------------------------|----------------------------|-------------------------------------|
-| Annealing and GRASP       | `src/mock.rs`              | `scheduling-solvers`                |
-| HiGHS without an API URL  | `src/mock.rs`              | `scheduling-api`                    |
+Annealing and GRASP (`scheduling-solvers`, 1 second) and Pumpkin
+(`scheduling-cp`, 5 seconds) run in the Web Worker. Their frames arrive together
+when they stop. HiGHS runs in the API and is unavailable without its URL.
 
 ## Contracts assumed
 
 - API: `POST {SCHEDULING_API_URL}/solve` with an `Instance` as JSON returns
   `{ "status": SolveStatus, "frames": [Frame] }`, with CORS allowing the Pages
   origin. See [`crates/api`](../api/README.md).
-
-Pumpkin is not mocked: it is `scheduling-cp`, run in the Web Worker with a 5
-second limit. Its frames arrive together when it stops.
 
 Every frame received is decoded again and rejected if its objective does not match.
