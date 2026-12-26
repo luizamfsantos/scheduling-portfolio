@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars, which git ignores.
+project_id      = "my-project"
+billing_account = "XXXXXX-XXXXXX-XXXXXX"
+# budget_amount = 25 # in the billing account's currency
